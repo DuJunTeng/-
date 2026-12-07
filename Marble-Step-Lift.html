@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>彈珠階梯升降機｜3D 傳動</title>
+<style>
+:root{color-scheme:dark;--base:#121a19;--panel:#1b2824;--line:#3b5149;--soft:#bbcbc2;--ink:#f5f4eb;--mint:#83e6c5;--orange:#ffb777;--gold:#f4db8a}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink);font:15px/1.55 system-ui,"Noto Sans TC","Noto Sans CJK TC",sans-serif}main{max-width:1320px;margin:auto;padding:28px 24px 44px}h1,h2,p{margin:0}h1{font-size:clamp(31px,4.5vw,49px);letter-spacing:-.045em;line-height:1.13}h2{font-size:20px}header p{color:var(--soft);margin:8px 0 19px}.tabs,.bar,.controls,.keys{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.tabs{margin-bottom:10px}button,select{font:inherit;color:inherit;background:#283b34;border:1px solid var(--line);padding:7px 11px;border-radius:7px;cursor:pointer;line-height:1.4}button[aria-pressed=true],#play{color:#10291f;background:var(--mint);border-color:var(--mint);font-weight:700}button:hover{filter:brightness(1.13)}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-offset:2px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:11px}.panel{border:1px solid var(--line);border-radius:13px;background:var(--panel);min-width:0}.bar,.controls{padding:9px 12px}.bar{border-bottom:1px solid var(--line)}.controls{border-top:1px solid var(--line)}.bar span{margin-right:4px;color:var(--soft);font-size:13px}.spacer{flex:1}.viewer{display:block;width:100%;height:clamp(410px,65vh,710px);background:radial-gradient(ellipse at 50% 45%,#263b33,#121d1a 82%);touch-action:none;cursor:grab}.viewer:active{cursor:grabbing}.viewer:focus{outline-offset:-3px}input[type=range]{accent-color:var(--mint);width:100%;margin:0}.timeline{display:grid;grid-template-columns:minmax(85px,1fr) 64px;align-items:center;gap:8px;flex:1;min-width:145px;font:13px ui-monospace,monospace}.keys{font-size:13px;color:var(--soft);padding:0 12px 10px;gap:12px}.keys i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}aside{padding:15px 16px;align-self:start}aside p{margin-top:9px;color:var(--soft)}.reading{margin-top:14px;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font:13px/1.8 ui-monospace,monospace;color:var(--mint)}.seq{margin:12px 0 0;padding:0 0 0 21px}.seq li{margin:5px 0}.note{margin-top:11px;padding:12px 16px;color:var(--soft);font-size:14px}.note p+p{margin-top:6px}strong{color:var(--ink)}
+@media(max-width:850px){main{padding:18px 11px 30px}.layout{grid-template-columns:1fr}.viewer{height:clamp(368px,62vh,590px)}aside{padding:12px 14px}.timeline{flex-basis:100%}.tabs button{font-size:14px}.bar{gap:5px}.bar button{padding:5px 7px;font-size:13px}}
+</style>
+</head>
+<body><main>
+<header><h1>彈珠階梯升降機</h1><p>從同一個 3D 視圖看馬達、傳動、滑柱和彈珠。拖曳旋轉，滾輪縮放。</p></header>
+<nav class="tabs" aria-label="傳動方案">
+<button data-mode="inline" aria-pressed="true">直列五缸曲軸</button>
+<button data-mode="crank" aria-pressed="false">雙曲柄連桿</button>
+<button data-mode="yoke" aria-pressed="false">雙偏心輪滑槽</button>
+</nav>
+<div class="layout">
+<section class="panel">
+<div class="bar"><span>視角</span><button data-view="iso" aria-pressed="true">斜視</button><button data-view="front" aria-pressed="false">正面</button><button data-view="end" aria-pressed="false">看曲軸末端</button><button data-view="top" aria-pressed="false">俯視</button><div class="spacer"></div><button id="focus" aria-pressed="false">傳動特寫</button><button id="frame" aria-pressed="false">顯示導軌</button><button id="minus" aria-label="縮小">−</button><button id="plus" aria-label="放大">＋</button></div>
+<canvas id="viewer" class="viewer" width="900" height="620" tabindex="0" aria-label="可用滑鼠拖曳、觸控或方向鍵旋轉的階梯升降機 3D 模型"></canvas>
+<div class="controls"><button id="play">播放</button><button id="reset">歸零</button><button id="advance">下半圈</button><select id="speed" aria-label="播放速度"><option value=".25">¼ 倍速</option><option value=".5">½ 倍速</option><option value="1" selected>1 倍速</option><option value="2">2 倍速</option></select><label class="timeline"><input id="time" type="range" min="0" max="21" step=".001" value="0" aria-label="模擬時間"><output id="elapsed">0.00 s</output></label></div>
+<div class="keys"><span><i style="--c:var(--mint)"></i>第 1、3、5 階</span><span><i style="--c:var(--orange)"></i>第 2、4 階</span><span><i style="--c:var(--gold)"></i>馬達輸入與齒輪</span></div>
+</section>
+<aside class="panel"><h2 id="title"></h2><p id="intro"></p><ol id="chain" class="seq"></ol><div class="reading"><div id="angle"></div><div id="motion"></div><div id="ballState"></div></div><p id="specs"></p></aside>
+</div>
+<section class="panel note"><p><strong>尺寸與方向</strong>　彈珠沿 X 前進，馬達固定在操作者側，輸入軸沿 Y，階梯沿 Z。後方虛線區代表要留給既有軌道的空間。彈珠直徑 15 mm，階梯高差 60 mm，行程 65 mm；送球時兩階槽口最大淨落差 2.4 mm。</p><p><strong>示範條件</strong>　全程以每 7 秒一圈等速單向轉動。彈珠使用 2D 重力與接觸碰撞，播放倍率只改觀看速度。錐齒輪顯示節錐和概念齒形；軸承座、齒形、安裝間隙與強度需要按實際材料和零件再定。</p></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const A = "#76dabb", B = "#e9a469", gold = "#f1cd71", steel = "#71928a", light = "#d7e4da";
+const R=32.5, half=3.5, end=21, dt=1/600, TAU=2*Math.PI;
+const variants={
+ inline:{title:"直列五缸曲軸",intro:"馬達軸仍然從正面進來。用一對 1∶1 錐齒輪把軸線轉 90°，再沿階梯方向排一根曲軸。",chain:["馬達沿 Y 單向轉","錐齒輪把轉動傳給沿 X 的曲軸","五根連桿各推一個滑柱","相鄰曲柄銷差 180°，階梯交替升降"],specs:"曲柄半徑 32.5 mm，連桿中心距 112 mm。每階都有自己的連桿。曲柄臂之間用偏心銷相連，中心主軸頸位在相鄰曲柄之間。"},
+ crank:{title:"雙曲柄連桿",intro:"馬達沿 Y 驅動。中間的 B 連桿放在兩片曲柄臂之間，軸末端的 A 連桿裝在端盤外側。",chain:["中間主軸在 B 連桿平面留空","兩片曲柄臂靠偏心銷傳扭，B 連桿套在銷上","軸末端的 A 曲柄銷與 B 相差 180°","A 滑架推 1、3、5，B 滑架推 2、4"],specs:"偏心距 32.5 mm、連桿中心距 90 mm。中間兩片臂內側相距 14 mm，留給圖中 7 mm 厚的連桿。兩段主軸保持同心，靠曲柄臂和偏心銷連在一起。"},
+ yoke:{title:"雙偏心輪滑槽",intro:"兩片輪仍裝在同一根 Y 軸上。偏心滾輪左右滑過水平槽，槽座只沿 Z 上下。",chain:["馬達沿 Y 單向轉","兩枚偏心滾輪相差 180°","槽座各推一個滑架","兩支橫樑把動作傳給五階"],specs:"偏心距 32.5 mm，示例滾輪直徑 8 mm，槽內長 74 mm。兩端還有 0.5 mm 的示意餘量，實作需按滾輪和槽的公差調整。"}
+};
+let mode="inline", clock=0, history, running=false, handle, previousFrame;
+const clamp=(value,lo,hi)=>Math.max(lo,Math.min(hi,value));
+function position(t,type) {
+  const theta=t*Math.PI/half, c=Math.cos(theta), s=Math.sin(theta);
+  const length=type==="inline"?112:90;
+  const correction=type==="yoke"?0:Math.sqrt(length**2-(R*s)**2)-length;
+  return {theta,a:R-R*c+correction,b:R+R*c+correction};
+}
+const starts = [-36,.4,26.4,52.4,78.4,104.4,130.4];
+const ends = [-.4,25.6,51.6,77.6,103.6,129.6,230];
+function section(t,type) {
+  const {a,b} = position(t,type);
+  return [5,a,60+b,120+a,180+b,240+a,300].map((z,i) =>
+    ({x1:starts[i], x2:ends[i], z1:z, z2:z-2.6}));
+}
+// The contact normal is determined by the nearest point on the moving edge.
+function edgeContact(ball, x1,z1,x2,z2, vz) {
+  const dx=x2-x1, dz=z2-z1;
+  const f=clamp(((ball.x-x1)*dx+(ball.z-z1)*dz)/(dx*dx+dz*dz),0,1);
+  const rx=ball.x-x1-f*dx, rz=ball.z-z1-f*dz, d=Math.hypot(rx,rz);
+  if (d >= 7.5 || d < 1e-8 || rx*(-dz)+rz*dx < -1e-7) return;
+  const nx=rx/d, nz=rz/d;
+  ball.x+=nx*(7.5-d); ball.z+=nz*(7.5-d);
+  const normalSpeed=ball.vx*nx+(ball.vz-vz)*nz;
+  if (normalSpeed < 0) {
+    const impulse = -(Math.abs(normalSpeed)>110 ? 1.06 : 1)*normalSpeed;
+    ball.vx+=nx*impulse; ball.vz+=nz*impulse;
+    const tangent=(ball.vx*nz-(ball.vz-vz)*nx)*.014;
+    ball.vx-=nz*tangent; ball.vz+=nx*tangent;
+  }
+}
+function calculate(type) {
+  const samples=[];
+  const ball={x:-18,z:11.16,vx:0,vz:0};
+  let previous=section(0,type);
+  samples.push({...ball});
+  for(let k=1;k<=Math.ceil(end/dt);k++){
+    const now=section(k*dt,type);
+    if(ball.x < 207){
+      ball.vz-=9810*dt;
+      ball.x+=ball.vx*dt; ball.z+=ball.vz*dt;
+      for(let pass=0;pass<3;pass++){
+        now.forEach(({x1,x2,z1,z2},i)=>{
+          if(ball.x<x1-8 || ball.x>x2+8) return;
+          const v=(z1-previous[i].z1)/dt;
+          edgeContact(ball,x1,z1,x2,z2,v);
+          const bottom=i===6 ? 220 : i===0 ? z2-8 : -87+z1-(i-1)*60;
+          edgeContact(ball,x1,bottom,x1,z1,v);
+          edgeContact(ball,x2,z2,x2,bottom,v);
+        });
+      }
+    }
+    samples.push({...ball});
+    previous=now;
+  }
+  return samples;
+}
+// World coordinates are millimetres. The camera projects the same assemblies from every view.
+const V=(x,y,z)=>[x,y,z];
+const add=(a,b)=>a.map((n,i)=>n+b[i]);
+const sub=(a,b)=>a.map((n,i)=>n-b[i]);
+const mul=(a,k)=>a.map(n=>n*k);
+const dot=(a,b)=>a.reduce((sum,n,i)=>sum+n*b[i],0);
+const cross=(a,b)=>V(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
+const unit=a=>mul(a,1/(Math.hypot(...a)||1));
+const canvas=$("viewer"), g=canvas.getContext("2d");
+const viewDefs={iso:[.47,.38],front:[0,0],end:[Math.PI/2,.12],top:[0,Math.PI/2]};
+let yaw=.47,elevation=.38,zoom=1,activeView="iso",faces=[],wires=[],tags=[];
+function surface(points,color,alpha=1){faces.push({points,color,alpha});}
+function beam(points,color,width=1,dashed=false){wires.push({points,color,width,dashed});}
+function label(point,text,color=light){tags.push({point,text,color});}
+function prism(x0,x1,y0,y1,z00,z01,z10,z11,color,alpha=1){
+  const points=[V(x0,y0,z00),V(x1,y0,z01),V(x1,y1,z01),V(x0,y1,z00),
+                V(x0,y0,z10),V(x1,y0,z11),V(x1,y1,z11),V(x0,y1,z10)];
+  for(const order of [[3,2,1,0],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]){
+    surface(order.map(i=>points[i]),color,alpha);
+  }
+}
+function box(x0,x1,y0,y1,z0,z1,color,alpha=1){prism(x0,x1,y0,y1,z0,z0,z1,z1,color,alpha);}
+function tube(a,b,r,color,sides=10,r2=r){
+  const axis=unit(sub(b,a));
+  const u=unit(cross(axis,Math.abs(axis[2])>.9?V(1,0,0):V(0,0,1)));
+  const v=cross(axis,u), start=[], finish=[];
+  for(let i=0;i<sides;i++){
+    const t=i*TAU/sides, radial=add(mul(u,Math.cos(t)),mul(v,Math.sin(t)));
+    start.push(add(a,mul(radial,r)));finish.push(add(b,mul(radial,r2)));
+  }
+  for(let i=0;i<sides;i++){
+    const j=(i+1)%sides;surface([start[i],start[j],finish[j],finish[i]],color);
+  }
+  surface(start.reverse(),color);surface(finish,color);
+}
+function bearing(a,axis){
+  tube(add(a,mul(axis,-3.5)),add(a,mul(axis,3.5)),8,steel,12);
+}
+function verticalGuides(i,base,z){
+  const x=13+26*i;
+  const full=$("frame").getAttribute("aria-pressed")==="true";
+  if(full){
+    box(x-8,x-6,9,13,base-8,base+76,steel,.63);
+    box(x+6,x+8,9,13,base-8,base+76,steel,.63);
+    box(x-8,x+8,9,13,z-4,z+4,light,.66);
+  }else{
+    beam([V(x,9,base-8),V(x,9,base+73)],"#75928b",1,true);
+  }
+}
+function modelStairs(data,ball){
+  const tracks=section(clock,mode);
+  tracks.forEach(({x1,x2,z1,z2},i)=>{
+    const fixed=i===0||i===6, col=fixed?steel:i%2?A:B;
+    const xEnd=Math.min(x2,179);
+    const bottom=i===6?220:i===0?z2-7:-87+z1-(i-1)*60;
+    const shownZ=z1+(z2-z1)*(xEnd-x1)/(x2-x1);
+    if(!fixed){
+      // Open front: the centre spine and narrow top plate leave the mechanism visible.
+      // The rear strip continues below the top and supplies the ball-facing stop.
+      const x=(x1+x2)/2;
+      box(x-3.4,x+3.4,-3.4,3.4,bottom,z1-3,col);
+      prism(x1,xEnd,6.3,11,bottom,bottom,z1,z2,col,.77);
+      prism(x1,xEnd,-10.6,10.6,z1-3.5,z2-3.5,z1,z2,col);
+      prism(x1,xEnd,8.4,10.6,z1,z2,z1+4,z2+4,col);
+      prism(x1,xEnd,-10.6,-8.4,z1,z2,z1+4,z2+4,col);
+      // Face perpendicular to the ball path, at the upstream edge of the next step.
+      box(x1,x1+1.2,-8.4,8.4,bottom,z1-1,col,.4);
+      label(V(x,-11,z1+1),String(i),col);
+    }else{
+      prism(x1,xEnd,-10.5,10.5,z1-3,shownZ-3,z1,shownZ,col);
+      prism(x1,xEnd,8.4,10.5,z1,shownZ,z1+4,shownZ+4,col);
+      if(i===6)box(x1,x1+1.5,-8.4,8.4,bottom,z1-2,col,.43);
+    }
+  });
+  if(ball.x<179){
+    // Triangulated sphere, so the rail can occlude it correctly while orbiting.
+    const center=V(ball.x,0,ball.z), rings=[];
+    for(let j=0;j<=8;j++){
+      const a=Math.PI*j/8, ring=[];
+      for(let i=0;i<14;i++){
+        const b=i*TAU/14;
+        ring.push(add(center,mul(V(Math.sin(a)*Math.cos(b),Math.sin(a)*Math.sin(b),Math.cos(a)),7.5)));
+      }
+      rings.push(ring);
+    }
+    for(let j=0;j<8;j++)for(let i=0;i<14;i++){
+      const next=(i+1)%14;
+      surface([rings[j][i],rings[j+1][i],rings[j+1][next],rings[j][next]],"#faedb1");
+    }
+  }
+  const rearY=58,rearZ=13;
+  for(const y of [rearY-8,rearY+8])beam([V(-44,y,rearZ),V(170,y,rearZ)],"#91a8a0",1,true);
+  label(V(151,rearY,rearZ),"後方軌道保留區","#b7c9be");
+  label(V(167,0,303),"出口");
+}
+function motor(x,yOuter,yInner,z){
+  tube(V(x,yOuter,z),V(x,yInner,z),16,"#455e54",16);
+  tube(V(x,yInner-2,z),V(x,yInner+4,z),17,"#526d60",16);
+  label(V(x,yOuter-4,z-2),"馬達",gold);
+}
+function shaftIndex(x,y,z,theta){
+  const dx=-4.5*Math.sin(theta), dz=-4.5*Math.cos(theta);
+  tube(V(x+dx,y-5,z+dz),V(x+dx,y+5,z+dz),.87,"#fff1cc",6);
+}
+function bevel(vertex,theta){
+  const xAxis=V(1,0,0), yAxis=V(0,-1,0);
+  const build=(axis,gear,angle)=>{
+    tube(add(vertex,mul(axis,12)),add(vertex,mul(axis,23)),10.7,gold,24,21.7);
+    const a0=gear===0?-Math.PI/2:Math.PI/24;
+    const radial=(axial,r,a)=>gear===0?add(vertex,V(axial,r*Math.sin(a),-r*Math.cos(a))):
+                                            add(vertex,V(r*Math.cos(a),-axial,-r*Math.sin(a)));
+    for(let k=0;k<24;k++){
+      const a=a0+angle+k*TAU/24, spread=.045;
+      const tooth=[radial(12,12.3,a-spread),radial(23,23.8,a-spread),radial(23,23.8,a+spread),radial(12,12.3,a+spread)];
+      surface(gear===0?tooth.reverse():tooth,"#ffe2a1");
+    }
+  };
+  // At the shared generator (+X, -Y), both positive shaft rotations have equal surface velocity.
+  build(xAxis,0,theta);build(yAxis,1,theta);
+  label(add(vertex,V(-4,-21,18)),"90° 錐齒輪",gold);
+}
+function modelInline(m){
+  const z=-193;
+  const vertex=V(-29,0,z);
+  motor(-29,-80,-52,z);
+  tube(V(-29,-52,z),V(-29,-23,z),4.5,gold);
+  shaftIndex(-29,-38,z,m.theta);
+  bevel(vertex,m.theta);
+  let left=-7;
+  for(let i=0;i<5;i++){
+    const x=13+26*i, angle=m.theta+(i%2)*Math.PI, lift=i%2?m.b:m.a;
+    const dy=R*Math.sin(angle), dz=-R*Math.cos(angle), col=i%2?B:A;
+    const attach=z+112-R+lift;
+    tube(V(left,0,z),V(x-7,0,z),4.5,steel);
+    if(i>0) bearing(V((left+x-7)/2,0,z),V(1,0,0));
+    for(const dx of [-7,7]){
+      tube(V(x+dx,0,z),V(x+dx,dy,z+dz),5.1,steel);
+      tube(V(x+dx-1.5,dy,z+dz),V(x+dx+1.5,dy,z+dz),5.5,steel);
+    }
+    tube(V(x-7,dy,z+dz),V(x+7,dy,z+dz),4.1,gold);
+    tube(V(x,dy,z+dz),V(x,0,attach),3.1,col);
+    tube(V(x-4.8,0,attach),V(x+4.8,0,attach),3.8,col);
+    tube(V(x,0,attach),V(x,0,-84+lift),3.5,col);
+    verticalGuides(i,z+112-R,attach);
+    left=x+7;
+  }
+  tube(V(left,0,z),V(left+12,0,z),4.5,steel);
+  bearing(V(left+8,0,z),V(1,0,0));
+  label(V(123,0,z-19),"X 曲軸");
+}
+function pairedCrankDrive(cx,z,yA,yB,theta){
+  // The B connecting rod passes through the main shaft's axis at bottom dead centre.
+  // Its sweep occupies the gap between the two webs, where there is no main journal.
+  const bLeft=yB-11,bRight=yB+11,webWidth=4,aWeb=yA-8,aEnd=yA-4;
+  tube(V(cx,-96,z),V(cx,bLeft,z),4.3,gold);
+  tube(V(cx,bRight,z),V(cx,aEnd,z),4.3,gold);
+  const axis=V(0,1,0);
+  bearing(V(cx,-87,z),axis);
+  bearing(V(cx,(bRight+aWeb)/2,z),axis);
+  const aPin=V(cx-R*Math.sin(theta),yA,z-R*Math.cos(theta));
+  const bPin=V(cx+R*Math.sin(theta),yB,z+R*Math.cos(theta));
+  for(const web of [bLeft,bRight-webWidth]){
+    // Flat web extruded along Y; a round rod between the centres would protrude into the gap.
+    const side=mul(unit(V(bPin[2]-z,0,cx-bPin[0])),6.2);
+    const near=[add(V(cx,web,z),side),sub(V(cx,web,z),side),
+                sub(V(bPin[0],web,bPin[2]),side),add(V(bPin[0],web,bPin[2]),side)];
+    const far=near.map(v=>add(v,V(0,webWidth,0)));
+    surface([...near].reverse(),steel);
+    surface(far,steel);
+    for(let w=0;w<4;w++){
+      const next=(w+1)%4;
+      surface([near[w],near[next],far[next],far[w]],steel);
+    }
+    tube(V(cx,web,z),V(cx,web+webWidth,z),6.2,steel);
+    tube(V(bPin[0],web,bPin[2]),V(bPin[0],web+webWidth,bPin[2]),6.2,steel);
+  }
+  tube(V(bPin[0],bLeft,bPin[2]),V(bPin[0],bRight,bPin[2]),4,gold);
+  tube(V(cx,aWeb,z),V(cx,aEnd,z),R+4,steel,28);
+  tube(V(aPin[0],aWeb,aPin[2]),V(aPin[0],yA+4,aPin[2]),4,gold);
+  if($("focus").getAttribute("aria-pressed")==="true"){
+    label(V(cx-18,yB,z-18),"B 連桿跨過軸線",B);
+    label(V(cx+26,yA,z-20),"A 軸端盤",A);
+  }
+  return [aPin,bPin];
+}
+function modelPaired(m){
+  const yoke=mode==="yoke", cx=53, z=yoke?-228:-238;
+  const yA=-40, yB=-70;
+  motor(cx,-119,-96,z);
+  const crankPins=yoke ? null : pairedCrankDrive(cx,z,yA,yB,m.theta);
+  if(yoke){
+    tube(V(cx,-96,z),V(cx,-28,z),4.3,gold);
+    shaftIndex(cx,-86,z,m.theta);
+  }
+  for(let i=0;i<2;i++){
+    const y=i?yB:yA, col=i?B:A, lift=i?m.b:m.a, theta=m.theta+i*Math.PI;
+    const slideZ=z+(yoke?0:90)-R+lift;
+    const slider=yoke?cx+47:cx, beamZ=(i?-102:-185)+lift;
+    if(yoke){
+      const pin=V(cx-R*Math.sin(theta),y,z-R*Math.cos(theta));
+      tube(V(cx,y-3,z),V(cx,y+3,z),R+4,steel,24);
+      tube(V(pin[0],y-7,pin[2]),V(pin[0],y+7,pin[2]),4,gold);
+      tube(V(cx,y-5,z),V(pin[0],y-5,pin[2]),2.3,gold);
+      const x0=cx-41,x1=cx+41;
+      box(x0,x1,y+4,y+8,slideZ+4.2,slideZ+8.8,col);
+      box(x0,x1,y+4,y+8,slideZ-8.8,slideZ-4.2,col);
+      for(const [left,right] of [[x0,cx-37],[cx+37,x1]]){
+        box(left,right,y+4,y+8,slideZ-4.2,slideZ+4.2,col);
+      }
+      tube(V(cx+41,y+6,slideZ),V(slider,y,slideZ),2.5,col);
+    }else{
+      const pin=crankPins[i];
+      tube(pin,V(slider,y,slideZ),3.5,col);
+      tube(V(slider,y-4,slideZ),V(slider,y+4,slideZ),3.7,col);
+    }
+    tube(V(slider,y,slideZ),V(slider,y,beamZ),3.3,col);
+    const minSlide=z+(yoke?0:90)-R;
+    beam([V(slider+7,y,minSlide-8),V(slider+7,y,minSlide+73)],"#8ba69e",1,true);
+    const slots=i?[39,91]:[13,65,117];
+    tube(V(Math.min(slider,...slots),y,beamZ),V(Math.max(slider,...slots),y,beamZ),3.8,col);
+    for(const x of slots){
+      tube(V(x,y,beamZ),V(x,0,beamZ),2.8,col);
+      tube(V(x,0,beamZ),V(x,0,-84+lift),3.4,col);
+      verticalGuides(Math.round((x-13)/26),-142,-142+lift);
+    }
+    label(V(Math.max(slider,...slots)+4,y,beamZ),i?"B 滑架":"A 滑架",col);
+  }
+}
+const shadeCache=new Map();
+function shade(hex,f){
+  const level=Math.round(f*22), key=hex+"-"+level;
+  if(!shadeCache.has(key)){
+    const n=Number.parseInt(hex.slice(1),16), channel=shift=>Math.round(((n>>shift)&255)*level/22);
+    shadeCache.set(key,"rgb("+channel(16)+","+channel(8)+","+channel(0)+")");
+  }
+  return shadeCache.get(key);
+}
+function model(){
+  const m=position(clock,mode), idx=clock/dt;
+  const b0=history[Math.floor(idx)], b1=history[Math.min(history.length-1,Math.ceil(idx))], f=idx%1;
+  const ball={x:b0.x+(b1.x-b0.x)*f,z:b0.z+(b1.z-b0.z)*f};
+  faces=[];wires=[];tags=[];
+  modelStairs(m,ball);
+  if(mode==="inline")modelInline(m);else modelPaired(m);
+  const base=mode==="inline"?-249:-285;
+  const localY=mode==="inline"?-82:-120;
+  beam([V(-38,localY,base),V(10,localY,base)],A,2);
+  beam([V(-38,localY,base),V(-38,localY+35,base)],gold,2);
+  beam([V(-38,localY,base),V(-38,localY,base+34)],B,2);
+  label(V(13,localY,base),"X",A);label(V(-42,localY+40,base),"Y",gold);label(V(-42,localY,base+37),"Z",B);
+  return {m,ball};
+}
+function paint(){
+  const rect=canvas.getBoundingClientRect();
+  const ratio=Math.min(2,window.devicePixelRatio||1);
+  const width=rect.width||900, height=rect.height||620;
+  const pw=Math.round(width*ratio), ph=Math.round(height*ratio);
+  if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph;}
+  g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,width,height);
+  const {m,ball}=model();
+  const forward=V(Math.sin(yaw)*Math.cos(elevation),-Math.cos(yaw)*Math.cos(elevation),Math.sin(elevation));
+  const right=V(Math.cos(yaw),Math.sin(yaw),0);
+  const up=cross(forward,right);
+  const bounding=[];
+  const close=$("focus").getAttribute("aria-pressed")==="true";
+  const xRange=close?[-48,138]:[-48,185];
+  const yRange=[mode==="inline"?-88:-128,close?46:70];
+  const zRange=[mode==="inline"?-254:-291,close?-63:319];
+  for(const x of xRange)for(const y of yRange)for(const z of zRange)bounding.push(V(x,y,z));
+  const rg=axis=>{
+    const values=bounding.map(point=>dot(point,axis));return [Math.min(...values),Math.max(...values)];
+  };
+  const [x0,x1]=rg(right), [y0,y1]=rg(up);
+  const scale=zoom*Math.min((width-26)/(x1-x0),(height-35)/(y1-y0));
+  const project=point=>[(dot(point,right)-(x0+x1)/2)*scale+width/2,
+                        height/2-(dot(point,up)-(y0+y1)/2)*scale];
+  function path(points){
+    g.beginPath();
+    for(let i=0;i<points.length;i++){
+      const [x,y]=project(points[i]);if(i===0)g.moveTo(x,y);else g.lineTo(x,y);
+    }
+  }
+  for(const wire of wires){
+    path(wire.points);
+    g.strokeStyle=wire.color;g.lineWidth=wire.width;g.setLineDash(wire.dashed?[4,5]:[]);g.stroke();
+  }
+  g.setLineDash([]);
+  const sun=unit(V(-.5,-.64,.78));
+  const visible=[];
+  for(const face of faces){
+    const {points}=face,a=sub(points[1],points[0]),b=sub(points[2],points[0]);
+    let normal=cross(a,b);
+    if(Math.hypot(...normal)<1e-8 && points.length===4)normal=cross(a,sub(points[3],points[0]));
+    normal=unit(normal);
+    if(dot(normal,forward)<=1e-5)continue;
+    const depth=points.reduce((sum,p)=>sum+dot(p,forward),0)/points.length;
+    visible.push({face,depth,brightness:.65+Math.max(0,dot(normal,sun))*.35});
+  }
+  visible.sort((a,b)=>a.depth-b.depth);
+  for(const {face,brightness} of visible){
+    path(face.points);g.closePath();g.globalAlpha=face.alpha;
+    g.fillStyle=shade(face.color,brightness);g.fill();
+    g.strokeStyle=shade(face.color,brightness*.87);g.lineWidth=.48;g.stroke();
+  }
+  g.globalAlpha=1;g.font='600 13px system-ui,"Noto Sans TC","Noto Sans CJK TC",sans-serif';
+  g.lineJoin="round";g.textAlign="center";
+  for(const tag of tags){
+    const [x,y]=project(tag.point);g.lineWidth=3.5;g.strokeStyle="#14221e";g.strokeText(tag.text,x,y);
+    g.fillStyle=tag.color;g.fillText(tag.text,x,y);
+  }
+  $("angle").textContent="輸入軸 "+((m.theta*180/Math.PI)%360).toFixed(1)+"° ↻";
+  $("motion").textContent="A ↑ "+m.a.toFixed(1)+" mm　B ↑ "+m.b.toFixed(1)+" mm";
+  const stage=ball.x<0?0:Math.floor(ball.x/26)+1;
+  $("ballState").textContent=stage===0?"彈珠在入口":stage>=6?"彈珠已送到出口":"彈珠在第 "+stage+" 階";
+  $("time").value=clock;$("elapsed").value=clock.toFixed(2)+" s";
+}
+function choose(modeName){
+  mode=modeName;history=calculate(mode);
+  for(const b of document.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+  const info=variants[mode];
+  $("title").textContent=info.title;$("intro").textContent=info.intro;$("specs").textContent=info.specs;
+  $("chain").replaceChildren(...info.chain.map(text=>{
+    const li=document.createElement("li");li.textContent=text;return li;
+  }));
+  paint();
+}
+function selectView(view){
+  activeView=view;
+  if(view){[yaw,elevation]=viewDefs[view];zoom=1;}
+  for(const b of document.querySelectorAll("[data-view]"))b.setAttribute("aria-pressed",String(b.dataset.view===view));
+  paint();
+}
+function alterZoom(factor){zoom=clamp(zoom*factor,.62,2.7);paint();}
+let drag=null;
+canvas.addEventListener("pointerdown",event=>{
+  if(event.button!==0||drag)return;
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove",event=>{
+  if(!drag||drag.id!==event.pointerId)return;
+  yaw-=(event.clientX-drag.x)*.009;
+  elevation=clamp(elevation+(event.clientY-drag.y)*.009,-1.54,1.54);
+  drag.x=event.clientX;drag.y=event.clientY;
+  if(activeView)selectView(null);else paint();
+});
+for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,event=>{if(drag?.id===event.pointerId)drag=null;});
+canvas.addEventListener("wheel",event=>{event.preventDefault();alterZoom(Math.exp(-event.deltaY*.0012));},{passive:false});
+canvas.addEventListener("keydown",event=>{
+  const delta={ArrowLeft:[.12,0],ArrowRight:[-.12,0],ArrowUp:[0,-.12],ArrowDown:[0,.12]}[event.key];
+  if(!delta)return;
+  event.preventDefault();yaw+=delta[0];elevation=clamp(elevation+delta[1],-1.54,1.54);selectView(null);
+});
+function pause(){running=false;cancelAnimationFrame(handle);$("play").textContent="播放";}
+function seek(time){pause();clock=clamp(time,0,end);paint();}
+function animate(stamp){
+  if(!running)return;
+  if(previousFrame!=null)clock=Math.min(end,clock+Math.min(.1,(stamp-previousFrame)/1000)*Number($("speed").value));
+  previousFrame=stamp;paint();
+  if(clock<end)handle=requestAnimationFrame(animate);else pause();
+}
+$("play").onclick=()=>{
+  if(running){pause();return;}
+  if(clock>=end)clock=0;
+  previousFrame=null;running=true;$("play").textContent="暫停";handle=requestAnimationFrame(animate);
+};
+$("reset").onclick=()=>seek(0);
+$("advance").onclick=()=>seek((Math.floor(clock/half+1e-8)+1)*half);
+$("time").oninput=event=>seek(Number(event.target.value));
+$("minus").onclick=()=>alterZoom(1/1.18);
+$("plus").onclick=()=>alterZoom(1.18);
+for(const id of ["frame","focus"]){
+  $(id).onclick=event=>{
+    const b=event.currentTarget;b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));
+    if(id==="focus")zoom=1;
+    paint();
+  };
+}
+for(const b of document.querySelectorAll("[data-mode]"))b.onclick=()=>choose(b.dataset.mode);
+for(const b of document.querySelectorAll("[data-view]"))b.onclick=()=>selectView(b.dataset.view);
+window.addEventListener("resize",paint);
+choose(mode);
+</script>
+</body>
+</html>
